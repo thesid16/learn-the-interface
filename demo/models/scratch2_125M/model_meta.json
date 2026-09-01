@@ -1,0 +1,57 @@
+{
+  "name": "scratch2_125M",
+  "size": "125M",
+  "arch": "seq2seq encoder-decoder transformer (from-scratch, random init)",
+  "d_model": 768,
+  "n_head": 12,
+  "enc_layers": 7,
+  "dec_layers": 7,
+  "max_len": 96,
+  "vocab_size": 1500,
+  "num_params": 117004800,
+  "num_params_m": 117.0,
+  "dtype": "float16",
+  "tokenizer": "config-aware BPE (Whitespace pre-tokenizer), vocab 1500",
+  "decoding": "grammar-constrained slot decoding",
+  "field_order": [
+    "words",
+    "bits",
+    "mem_type",
+    "debug",
+    "diagnostic",
+    "architecture",
+    "ecc_bypass",
+    "executable"
+  ],
+  "train": {
+    "steps": 6000,
+    "train_n": 20000,
+    "batch": 64,
+    "nl_per": 4,
+    "seconds": 720.3,
+    "device": "cuda"
+  },
+  "metrics": {
+    "val": {
+      "config_exact": 1.0,
+      "encoder_match": 1.0,
+      "legal": 1.0
+    },
+    "test_id": {
+      "config_exact": 0.8583333333333333,
+      "encoder_match": 1.0,
+      "legal": 1.0
+    },
+    "test_ood_width": {
+      "config_exact": 0.7583333333333333,
+      "encoder_match": 0.7583333333333333,
+      "legal": 1.0
+    }
+  },
+  "specials": {
+    "pad": 0,
+    "bos": 1,
+    "eos": 2,
+    "sep": 3
+  }
+}

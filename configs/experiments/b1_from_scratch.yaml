@@ -1,0 +1,17 @@
+id: B1
+name: from-scratch scaling sweep (the DSL model)
+regime: from-scratch
+representation: L_cfg
+track: B
+model: {sizes: [10M, 50M, 125M, 350M], arch: seq2seq, tokenizer: config-aware-BPE, decode: grammar-constrained}
+command: >
+  for s in 10M 50M 125M 350M; do
+    CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m ecc_train.scratch2.run
+    --size $s --steps 5000 --train-n 10000 --eval-cap 80; done
+splits: [val, test_id, test_ood_width]
+metrics: [config_exact, encoder_match, legal, j_design, j_correct]
+results: results/scratch2_sweep/
+status: done
+notes: >
+  Accuracy saturates at 10M (~0.80-0.90 test_id, flat across 35x params); J/correct minimized at 10M
+  (5.5 J) -> the J/correct-optimal point. Figure F4. docs/rq5_scratch2_scaling.md.

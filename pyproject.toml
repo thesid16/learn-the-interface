@@ -1,0 +1,78 @@
+[project]
+name = "ecc-ai"
+version = "0.0.1"
+description = "ECC memory-wrapper generator (the oracle) + learned RTL generation + Workbench"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+]
+
+[project.scripts]
+ecc-gen = "ecc_gen.cli:main"
+ecc-data = "ecc_data.cli:main"
+ecc-train = "ecc_train.cli:main"
+ecc-scratch = "ecc_train.scratch.run:main"
+ecc-sft = "ecc_train.sft.run:main"
+ecc-dsl2 = "ecc_train.scratch2.run:main"
+ecc-rag = "ecc_train.rag_gen.run:main"
+ecc-rtl = "ecc_train.rtlgen.run:main"
+ecc-api = "ecc_api.app:main"
+ecc-rl = "ecc_train.rl.run:main"
+ecc-cpt = "ecc_train.cpt.run:main"
+
+[project.optional-dependencies]
+ui = ["fastapi>=0.110", "uvicorn>=0.27"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "hypothesis>=6.100",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "types-pyyaml>=6.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ecc_gen", "src/ecc_data", "src/ecc_train", "src/ecc_bench"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+ignore = ["N812"]  # `import torch.nn.functional as F` is the universal convention
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+# torch model code runs on the aicoe GPUs; torch isn't installed in the Mac env.
+exclude = [
+    "src/ecc_train/scratch/model\\.py",
+    "src/ecc_train/scratch/run\\.py",
+    "src/ecc_train/sft/run\\.py",
+    "src/ecc_train/scratch2/tok\\.py",
+    "src/ecc_train/scratch2/model\\.py",
+    "src/ecc_train/scratch2/decode\\.py",
+    "src/ecc_train/scratch2/run\\.py",
+    "src/ecc_train/rag_gen/run\\.py",
+    "src/ecc_train/rtlgen/run\\.py",
+    "src/ecc_train/rl/run\\.py",
+    "src/ecc_train/cpt/run\\.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,19 @@
+[project]
+name = "ecc-bench"
+version = "1.0.0"
+description = "SECDED RTL verification benchmark (L0-L5) — the releasable oracle harness"
+authors = [{ name = "Siddharth Patel" }]
+license = { file = "LICENSE" }
+readme = "README.md"
+requires-python = ">=3.11"
+# run_bench.py imports the repo's `ecc_gen` + `ecc_bench` from ../src (added to sys.path), so there
+# is no pip dependency to declare. EDA tools (verilator/iverilog/yosys) are external system
+# dependencies, not pip packages.
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ecc_bench"]

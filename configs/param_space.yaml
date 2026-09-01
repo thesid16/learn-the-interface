@@ -1,0 +1,115 @@
+# configs/param_space.yaml
+# SINGLE SOURCE OF TRUTH for the ECC generator's parameter space and legality rules.
+# Nothing in this file may be duplicated in Python. Rule changes are YAML edits + a test.
+version: 1
+
+# ---------------------------------------------------------------------------
+# PRODUCT GRID = the deployment grid. This is the held-out test set (`test_id`).
+# TRAIN RANGE  = what ecc-gen will *accept*. Far larger.
+#                This decoupling is what makes the dataset (and the paper) work.
+# ---------------------------------------------------------------------------
+parameters:
+
+  words:                          # memory depth
+    type: int
+    product_grid: [79, 128, 256, 1024, 2048, 4096, 8192]
+    train_range: {min: 16, max: 65536}
+    note: "79 is not a power of two. Confirm it's real and not a typo for 80. addr_width = ceil(log2(words))."
+
+  bits:                           # DATA width, pre-ECC (confirmed: membits = bits + check_bits)
+    type: int
+    product_grid: [8, 9, 10, 32, 64, 128, 257, 512]
+    train_range: {min: 8, max: 1024}
+    note: "9, 10, 257 are non-powers-of-two. Confirm 257 isn't a typo for 256 — see ecc.check_bits below."
+
+  mem_type:                       # memory port type (an earlier internal name, "generator_type", was overloaded)
+    type: enum
+    values: [SP, DP, DPREG]       # single-port / dual-port / dual-port registered
+
+  debug:        {type: bool}
+  diagnostic:   {type: bool}
+  architecture: {type: enum, values: [basic, bw_wait]}
+  ecc_bypass:   {type: bool}
+  executable:   {type: bool}
+
+# ---------------------------------------------------------------------------
+ecc:
+  scheme: secded_hamming          # single-error-correct, double-error-detect
+
+  check_bits_formula: "min r : 2**(r-1) >= bits + r"   # minimal SECDED (Hsiao) — see note
+  check_bits_status: CONFIRMED    # ecc-gen is the reference; minimal Hsiao defines correctness
+  check_bits_note: |
+    Minimal SECDED check bits: the smallest r admitting a single-error-correct,
+    double-error-detect Hsiao code for the given data width — NO over-provisioning.
+    r is the smallest integer with 2**(r-1) >= bits + r (equivalently, the minimal Hsiao r
+    whose odd-weight-column capacity 2**(r-1) - r covers `bits`). Examples:
+        bits=8   → 5     bits=32  → 7     bits=64  → 8
+        bits=128 → 9     bits=512 → 11    bits=257 → 10
+        bits=9   → 5     bits=10  → 5     (minimal, not the over-provisioned 6)
+    ecc-gen is THE reference generator: there is no external formula to match, so we use the
+    minimal code at every width. (Historical note: an earlier framing replicated a
+    `ceil(log2 bits)+2` formula that over-provisioned one bit at widths 9/10/257; that framing
+    is gone. `derived.py` computes r directly from the bound above.)
+
+  storage_model: ecc_bits_inside_macro   # ECC bits stored inside the memory macro (design assumption)
+  derived:
+    stored_width: "bits + check_bits"
+    addr_width:   "ceil(log2(words))"
+
+# ---------------------------------------------------------------------------
+rules:
+
+  - id: R1
+    expr: "bits >= 8"
+    status: CONFIRMED
+    source: 'design: SECDED below 8 data bits is not worthwhile (check-bit overhead exceeds data)'
+    message: "Data width must be at least 8 bits."
+
+  - id: R2
+    expr: "architecture == 'bw_wait' implies mem_type == 'SP'"
+    status: CONFIRMED                       # our design choice, from the RMW rationale below
+    source: 'design: byte-write under SECDED is a read-modify-write; see note'
+    message: "Fast byte-write (bw_wait) architecture is only supported for single-port (SP) memories."
+    note: |
+      This is ecc-gen's design choice, and the physics motivates it: with SECDED, a byte
+      write is a read-modify-write (you must read the word to recompute check bits). On a
+      single-port memory you cannot read and write in one cycle, so you need a wait state —
+      hence bw_wait ties to SP. On DP/DPREG the second port removes that need.
+      (To flip, were it ever wanted: change 'SP' to 'not SP' here, re-run tests. One edit.)
+      Valid config count:  bw_wait => SP     : 3,584
+                           bw_wait => non-SP : 4,480
+
+  - id: R3
+    expr: "mem_type in ['SP', 'DP', 'DPREG']"
+    status: CONFIRMED
+    message: "Unknown memory type."
+
+  # --- candidate rules, unconfirmed. Add or delete as the wrapper's semantics are finalised. ---
+  - id: R4
+    expr: "not (ecc_bypass and architecture == 'bw_wait')"
+    status: HYPOTHESIS
+    enabled: false
+    note: |
+      If ECC is bypassed there is no check-bit recomputation, so a byte write needs no
+      read-modify-write, so bw_wait may be meaningless (or may still be required for the
+      memory macro's own byte-enable timing). Decide what the wrapper should do when both
+      are set; until then, accept the combination (leave this disabled).
+
+  - id: R5
+    expr: "diagnostic implies not ecc_bypass"
+    status: HYPOTHESIS
+    enabled: false
+    note: "Does syndrome/error reporting mean anything when the ECC datapath is bypassed?"
+
+# ---------------------------------------------------------------------------
+# Cardinality bookkeeping (asserted by tests — if these drift, something changed)
+cardinality:
+  unconstrained: 5376             # 7 * 8 * 3 * 2^5
+  valid_bw_wait_requires_sp: 3584 # 2688 basic + 896 bw_wait&SP  (the bw_wait=>SP design rule)
+  valid_bw_wait_requires_nonsp: 4480 # 2688 basic + 1792 bw_wait&{DP,DPREG}
+  unique_encoders_in_product_grid: 8   # encoder<n>.v depends on `bits` ALONE.
+  unique_decoders_in_product_grid: 8   # ditto (verify: does `diagnostic` alter the decoder?)
+  note: |
+    Only ~8 unique encoders span 3,584 "distinct" configs. A random config-level split
+    therefore leaks the labels: the same encoder file appears in train and test.
+    Generalisation claims MUST use width-disjoint splits (see docs/leakage_report.md).

@@ -1,0 +1,318 @@
+# RESULTS.lock — the single source of truth for every final number in the paper.
+# The paper reads numbers ONLY from here. Never invent/estimate; if a number is missing,
+# the paper keeps its placeholder visible.
+# Each entry: id, value, unit, level (L2|L3|config_exact|energy), split, model, n, date, notes.
+#
+# ============================================================================
+# STEP 2 — L3 into T2 (primary metric = formal equivalence to the ecc-gen reference)
+# ============================================================================
+
+# --- L3 harness validation (mission Step 2: "validate L3 on the reference first") ---
+# yosys miter+SAT proves ecc-gen's own encoder equivalent to itself, and rejects a
+# one-XOR-mutated variant. Source: docs/l3l4_validation.md (aicoe eda env, yosys 0.67).
+- id: L3.selftest.gold_equiv_gold
+  value: pass
+  level: L3
+  widths: [8, 64, 128, 512]
+  date: 2026-07-15
+  notes: "L3 proves gold(bits)≡gold(bits) at 8/64/128/512; rejects a broken (one-XOR-altered) variant. L3 is trustworthy before scoring any model."
+
+# --- T2, L_cfg column: L3 reduces to config exact-match ---------------------
+# For L_cfg the model emits the 8-field config and the ORACLE expands it deterministically:
+# an exact config => byte-identical design => trivially L3-equivalent to the reference; a wrong
+# config => a design for a different spec (not equivalent). So L3 == config_exact here, by the
+# mission's own definition. These are already measured on test_id; no re-generation needed.
+- id: T2.few_shot.L_cfg
+  value: 0.83
+  unit: pass_rate
+  level: L3            # = config_exact (trivial equivalence for L_cfg)
+  metric: config_exact
+  split: test_id
+  model: Qwen2.5-Coder-32B (1-shot ICL, 4-bit)
+  n: 12
+  date: 2026-07-15
+  notes: "1-shot L_cfg; fails only at bits=512 (mis-emits config). Source: docs/rtlgen_results.md T2."
+- id: T2.nn_copy.L_cfg
+  value: 0.00
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: nn-copy (retrieve nearest train config; no generation)
+  n: 80
+  date: 2026-07-14
+  notes: "Splits are width-disjoint, so the exact query config is never indexed => copy is always wrong on >=1 field. Source: docs/retrieval_rows.md."
+- id: T2.rag.L_cfg
+  value: 1.00
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: RAG k=3 (Qwen2.5-Coder-32B, 4-bit, retrieve-then-generate)
+  n: 80
+  date: 2026-07-14
+  notes: "Same k=3 neighbours as nn-copy, but the base model GENERATES from them => 1.00 (copy=0.00). The value is the generation step, not retrieval. Source: docs/retrieval_rows.md."
+- id: T2.lora_sft.L_cfg
+  value: 1.00
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: dense-QLoRA Qwen2.5-Coder-32B (4-bit, LoRA 800 steps)
+  n: 80
+  date: 2026-07-14
+  notes: "config_exact 1.00 on every split incl. test_ood_width. Source: docs/rq5_scratch2_scaling.md (vs dense-QLoRA)."
+- id: T2.full_sft.L_cfg
+  value: 0.975
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: full-parameter SFT Qwen2.5-Coder-1.5B (bf16)
+  date: 2026-07-15
+  notes: "A4. test_ood_width 1.000. Source: docs/track_a_full.md."
+- id: T2.cpt_sft.L_cfg
+  value: 1.00
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: CPT->SFT Qwen2.5-Coder-1.5B (4-bit)
+  date: 2026-07-15
+  notes: "A5. CPT gave no accuracy edge (config has no RTL). Source: docs/track_a_full.md."
+- id: T2.verifier_rl.L_cfg
+  value: 1.00
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: verifier-guided RL Qwen2.5-Coder-1.5B (4-bit)
+  date: 2026-07-15
+  notes: "A6 (headline): 25%->91%->100% solved over 3 rounds, reward = oracle pass only. Source: docs/track_a_full.md."
+- id: T2.from_scratch.L_cfg
+  value: 0.887
+  unit: pass_rate
+  level: L3
+  metric: config_exact
+  split: test_id
+  model: from-scratch lifted DSL 9.6M (config-aware BPE + grammar-constrained seq2seq copy-path)
+  n: 80
+  date: 2026-07-14
+  notes: "Pareto knee: 0.887 @ ~5 J/correct. Accuracy flat 0.80-0.90 over a 35x param range (9.6M-354M). test_ood_width drops to 0.66. Source: docs/rq5_scratch2_scaling.md."
+
+# --- T2, RTL columns (L_raw / L_param / L_hmatrix): full L3 vs the reference ---
+# Measured 2026-07-19 on aicoe bullitt GPU1 (nohup), yosys miter+SAT. Records (with saved RTL)
+# in results/rtlgen_l3/. Truncation held distinct from wrong-RTL throughout (RQ5).
+# KEY: L3 (equivalence to the reference) is the primary metric; L2 (behaves-as-SECDED) shown
+# only for the L2->L3 contrast.
+- id: T2.few_shot.L_raw
+  value: 0.17
+  unit: pass_rate
+  level: L3
+  l2_rate: 0.167
+  split: test_id
+  model: Qwen2.5-Coder-32B (1-shot ICL, 4-bit)
+  n: 12
+  date: 2026-07-19
+  notes: "L3 == L2 == 0.167 (2/12). Both passes are bits=8, where the model verbatim-copies the 1-shot demo (= the reference) -> clean SAT-proved equivalence. Rest: 7 truncated, 2 L2_fail (bits=32), 1 L1_fail. The wall dominates above bits=32."
+- id: T2.few_shot.L_param
+  value: 0.17
+  unit: pass_rate
+  level: L3
+  l2_rate: 0.167
+  split: test_id
+  model: Qwen2.5-Coder-32B (1-shot ICL, 4-bit)
+  n: 12
+  date: 2026-07-19
+  notes: "L3 == L2 == 0.167 (2/12, both bits=8 demo-copies, SAT-equivalent). 10/12 truncated: asked for parameterised Verilog the instruct model rambles to the cap."
+- id: T2.few_shot.L_hmatrix
+  value: 0.17
+  unit: pass_rate
+  level: L3
+  l2_rate: 0.167
+  split: test_id
+  model: Qwen2.5-Coder-32B (1-shot ICL, 4-bit)
+  n: 12
+  date: 2026-07-19
+  notes: "L3 == L2 == 0.167 (2/12, bits=8 demo-copies, SAT-equivalent). 7 truncated, 2 L2_fail, 1 malformed. The non-zero score is a demo-echo at the demo width, not generalization."
+- id: T2.lora_sft.L_hmatrix
+  value: 0.00
+  unit: pass_rate
+  level: L3
+  n_seeds: 5
+  per_seed: [0.0, 0.0, 0.0, 0.0, 0.0]
+  mean: 0.0
+  std: 0.0
+  valid_secded_rate: 0.00        # direct exhaustive fault injection, reference-INDEPENDENT: 0/60
+  l2_rate_UNRELIABLE: 0.367      # DO NOT CITE: L2 for L_hmatrix is tautological (testbench built from
+                                 # the model's OWN emitted H) -> it passed 22 matrices that fail
+                                 # independent fault injection. See docs/l_hmatrix_l3_investigation.md.
+  split: test_id
+  model: LoRA-SFT Qwen2.5-Coder-32B (bf16, 150 steps, 5 seeds), decode-deterministic
+  n: 60
+  date: 2026-07-19
+  notes: "L3 = 0.00 on EVERY seed, AND corroborated reference-independently: 0/60 emitted matrices are a valid SECDED code under exhaustive fault injection. Not 'valid-but-non-reference' -- MALFORMED: the model over-generates the h_columns list (n=58-280) giving r~26-181 check bits vs the required 5-9 (e.g. k=8 -> 111 check bits), often with even-weight or duplicate columns, failing single-error correction. 13/60 truncate; 47/60 invalid; 0 valid. RQ5b answer: below the 0.17 few-shot L3 baseline. Only L_cfg (oracle emits the matrix) reaches 1.00. The earlier 'L2~0.37 self-consistency' claim is retracted (L2 is tautological for this rung). Investigation: docs/l_hmatrix_l3_investigation.md."
+
+# ============================================================================
+# STEP 3 — Exclusive clock-pinned energy  ***BLOCKED*** (infrastructure)
+# ============================================================================
+# Cannot produce publishable energy on aicoe bullitt:
+#   (1) NO node exclusivity: GPU0 holds a 13-day root python job (+ a 1-day user job).
+#       It is a permanent fixture; the node is never quiet. Only GPU1 is free.
+#   (2) NO clock pinning: `nvidia-smi -pm 1` -> "Insufficient Permissions"; rohit has no
+#       passwordless sudo, so `-lgc/-lmc` (need root) are impossible.
+#   (3) RAPL package/dram energy_uj is NOT readable without root (pynvml IS installed).
+# UPDATE 2026-07-20 -- Option B ran anyway (STEP3.energy.option_b): GPU1-ISOLATED NVML energy
+# counter, idle-subtracted, n=3. This FIXES the all-GPU contamination (the default measure_energy
+# summed both GPUs, including GPU0's foreign job) and RESOLVES the QLoRA 858-vs-1786 conflict
+# (~814). Still UNPINNED (no root), so per the project's standard not yet fully publishable-grade.
+# Full clock-pinning needs root (Option A handoff). The shared_box entry below is the OLD
+# contaminated data, kept for the record but SUPERSEDED by option_b.
+- id: STEP3.energy.status
+  value: OPTION_B_MEASURED          # was BLOCKED; upgraded 2026-07-20 (still unpinned)
+  level: energy
+  exclusive: gpu1_isolated          # GPU1 measured alone via per-GPU NVML counter; node not exclusive
+  clocks_pinned: false              # no root; observed clocks 2272-2422 MHz, std reported
+  date: 2026-07-20
+  notes: "Option B ran (scripts/energy_gpu1.py, results/energy_b/): GPU1-ISOLATED NVML energy counter -- fixes the all-GPU contamination in the default measure_energy, which summed both GPUs and so included GPU0's 13-day foreign job over the wall window. Idle-subtracted, n=3 mean+/-std, GPU-energy only (RAPL/CPU not readable without root). A real upgrade over the shared-box numbers, but NOT clock-pinned -> per the project's standard not yet fully publishable; report with 'GPU1-isolated, unpinned' + std. Full pinning still needs root (Option A)."
+- id: STEP3.energy.option_b
+  level: energy
+  exclusive: gpu1_isolated
+  clocks_pinned: false
+  n_repeats: 3
+  gpu_energy_only: true             # RAPL package/dram not readable (root-only); GPU dominates 32B inference
+  date: 2026-07-20
+  value:
+    from_scratch_10M:        {pass: 0.887, j_per_design: 0.44, j_per_correct: 0.50, j_run_std_pct: 18, note: "J/correct uses test_id pass 0.887; energy measured on val, n=80 designs"}
+    dense_zeroshot_32B_4bit: {pass: 0.44, j_per_design: 950, j_per_correct: 2159, j_run_std_pct: 14, sm_clock_mhz: 2272}
+    dense_qlora_32B_4bit:    {pass: 1.00, j_per_design: 814, j_per_correct: 814,  j_run_std_pct: 10, sm_clock_mhz: 2407}
+    moe_zeroshot_30B:        {pass: 0.36, j_per_design: 341, j_per_correct: 947,  j_run_std_pct: 1,  sm_clock_mhz: 2422}
+  notes: "ALL FOUR headline models GPU1-isolated, idle-subtracted, n=3 (scripts/energy_gpu1.py + energy_from_scratch.py, results/energy_b/). RESOLVES the QLoRA conflict: J/design ~814 (shared-box 858 was ~right; 1786 was GPU0 bleed). Clean numbers ~2x below the old all-GPU ones (dense-zeroshot 950 vs 2224). from-scratch clean = 0.44 J/design: the old all-GPU 4.88 was ~90% GPU0 contamination over the 2.5s window (0.44 GPU1 + ~4.6 GPU0 = 4.88, math checks out). So the from-scratch-vs-32B gap is ~1600x = ~3 orders on J/correct (0.50 vs 814), NOT 2 -- the clean measurement widened it. from-scratch carries the largest relative uncertainty (~18% on a tiny signal). Unpinned clocks 2272-2422 MHz. LoRA-SFT x L_hmatrix inference energy not separately measured (L_hmatrix L3=0.00; not a headline row)."
+- id: STEP3.energy.shared_box_provisional
+  level: energy
+  exclusive: false
+  clocks_pinned: false
+  provisional: true
+  value:
+    from_scratch_9p6M: {pass: 0.887, j_per_design: 4.88, j_per_correct: 5.5, src: docs/rq5_scratch2_scaling.md}
+    dense_qlora_32B:   {pass: 1.00,  j_per_design_conflict: [858, 1786], j_per_correct: 858, src: "rq5 says 858; README board says 1786 -- UNRESOLVED"}
+    moe_zeroshot_30B:  {pass: 0.36,  j_per_design: 572,  j_per_correct: 1589}
+    dense_zeroshot_32B: {pass: 0.44, j_per_design: 2224, j_per_correct: 5055}
+    rag_32B:           {pass: 1.00,  j_per_design: 1755, j_per_correct: 1755, src: docs/retrieval_rows.md}
+  date: 2026-07-19
+  notes: "SHARED-BOX, UNPINNED, single-shot. Relative claims (config ~10^2-10^4x cheaper than raw RTL; MoE ~4x < dense; inference >> training) are robust to pinning; absolute J values are not publishable until re-run. QLoRA J/design conflict (858 vs 1786) must be resolved by the pinned re-run."
+
+# ============================================================================
+# STEP 4 — Corpus scale-up + leakage report (RQ4)
+# ============================================================================
+- id: RQ4.near_dup_range
+  value: "0.65-1.00"
+  unit: near_dup_rate
+  config_hash_overlap: 0         # exact config_sha intersection with train = EMPTY on EVERY split
+  per_split:                     # N=6000 train (primary)
+    test_id: 0.652
+    test_illegal: 0.946
+    test_ood_combo: 1.000
+    test_ood_width: 1.000
+    val: 1.000
+  per_split_n2000:               # N=2000 (smaller run, shows the trend)
+    test_id: 0.527
+    test_illegal: 0.850
+    test_ood_combo: 0.998
+    test_ood_width: 1.000
+    val: 0.997
+  n_train: 6000
+  per_split_cap: 6000
+  minhash_threshold: 0.8
+  split_text: L_raw
+  date: 2026-07-19
+  notes: "Width-disjoint splits (splits.lock, frozen, verified). config-hash intersection with train is EMPTY on every split (zero EXACT leakage) at BOTH N. But MinHash near-dup on the L_raw output text is 0.65-1.00 at N=6000: templated RTL means config-disjoint != content-disjoint (the boilerplate-inflation finding). Confirmed scale-dependent-upward: the low end (test_id) rose 0.527->0.652 from N=2000 to N=6000 while combo/ood_width/val saturate at 1.00, so larger N strengthens the finding. Confirms/exceeds the paper's provisional 0.4-1.0. Quadratic MinHash cost limited N locally; 6000 is the feasible scale reported."
+
+# ============================================================================
+# STEP 5c — token wall (RQ5): feasibility is intrinsic (reference tokens vs cap)
+# ============================================================================
+# Model-independent: the max width whose flat golden output fits the output-token budget.
+# Recomputed 2026-07-19 on current (minimal-SECDED) code, config-aware BPE proxy.
+- id: RQ5.wall_width
+  value: 48
+  unit: data_bits
+  cap_tokens: 4096
+  feasible_max_width: 32
+  level: feasibility        # reference token count vs output cap; no model involved
+  date: 2026-07-19
+  notes: "Flat L_raw reference first exceeds the 4096-token cap at bits=48 (4521 tok); bits<=32 fits (3137). Above the wall no model, however good, can emit it. L_cfg is flat at 69 tok (never walls); L_hmatrix 141-1161; L_param 1233-4029 (fit in principle, but instruct models truncate in practice at bits>=32)."
+- id: RQ5.raw_tokens_extremes
+  value: "bits8=1479, bits512=44237"
+  unit: tokens
+  level: feasibility
+  date: 2026-07-19
+  notes: "L_raw flat-encoder reference token count across the width grid: 8->1479, 32->3137, 48->4521, 64->5562, 128->10803, 257->21832, 512->44237 (~30x). This growth is the wall."
+- id: RQ5.from_scratch_scaling
+  unit: config_exact
+  level: config_exact
+  date: 2026-07-14
+  source: docs/rq5_scratch2_scaling.md
+  per_size:                       # lifted DSL (BPE+grammar+copy-path); params, test_id, val, ood_width, J/correct
+    10M:  {params_M: 9.6,  test_id: 0.887, val: 1.000, ood_width: 0.662, j_per_correct: 5.5}
+    50M:  {params_M: 45.0, test_id: 0.800, val: 0.988, ood_width: 0.713, j_per_correct: 11.3}
+    125M: {params_M: 117.0,test_id: 0.900, val: 1.000, ood_width: 0.700, j_per_correct: 10.9}
+    350M: {params_M: 354.4,test_id: 0.825, val: 0.988, ood_width: 0.700, j_per_correct: 23.9}
+  notes: "Accuracy SATURATES: test_id config_exact flat ~0.80-0.90 across a 35x param range; J/correct minimized at 10M (5.5) and rises to 23.9 at 350M -- the smallest model that saturates the interface is the energy-optimal one."
+- id: RQ5.grammar_ablation
+  level: config_exact
+  date: 2026-07-14
+  source: docs/b3_grammar_ablation.md
+  value:                          # B3: grammar-constrained vs free decode, 10M
+    grammar_constrained: {val: 1.000, test_id: 0.990, ood_width: 0.713, legal: 1.000}
+    free_decode:         {val: 1.000, test_id: 0.990, ood_width: 0.713, legal: 1.000}
+  notes: "Equivalent on accuracy both ways; legal=1.000 either way -- the 10M model internalised the output grammar so completely that free decoding never emits a malformed config."
+
+# ============================================================================
+# STEP 5a — OOD table (L_cfg). test_ood_width MEASURED; other columns flagged.
+# ============================================================================
+# Purpose: break the 4-way 1.00 in-distribution tie. test_ood_width already does so.
+- id: OOD.test_ood_width
+  unit: config_exact
+  level: config_exact          # = L3 for L_cfg
+  split: test_ood_width
+  per_regime:
+    nn_copy: 0.000             # docs/retrieval_rows.md
+    rag_32B: 0.887             # docs/retrieval_rows.md  (drops from 1.00 in-dist)
+    dense_qlora_32B: 1.000     # docs/rq5_scratch2_scaling.md
+    full_sft_1p5B: 1.000       # docs/track_a_full.md (A4)
+    cpt_sft_1p5B: 1.000        # docs/track_a_full.md (A5)
+    verifier_rl_1p5B: 0.975    # docs/track_a_full.md (A6, drops from 1.00)
+    from_scratch_9p6M: 0.662   # docs/rq5_scratch2_scaling.md (drops hard from 0.887 in-dist)
+  date: 2026-07-19
+  notes: "On unseen WIDTHS the tie breaks: RAG 1.00->0.887, verifier-RL 1.00->0.975, from-scratch 0.887->0.662; only pretrained-then-SFT (A4/A5) and dense-QLoRA hold 1.00 (their pretrained width priors generalize). The from-scratch model, seen only training widths, drops most -- the honest generalization gap (RQ4-linked). Reproduced in the fresh 2026-07-20 run: RAG 0.887, qlora 1.00, cpt 1.00, verifier-RL 0.975 all match; from-scratch 0.713 (vs 0.662, within training-seed variance). NOTE: in the fresh run test_id varied for the two high-variance regimes -- from-scratch 0.887->1.00 and verifier-RL 1.00->0.875 -- so the '4-way 1.00 tie' is really 3 solid 1.00 (RAG/QLoRA/CPT) + verifier-RL ~0.9 (RL is high-variance)."
+- id: OOD.test_ood_combo
+  unit: config_exact
+  level: config_exact
+  split: test_ood_combo
+  per_regime:                    # fresh consistent run 2026-07-20, eval-cap 80, GPU1, results/ood/
+    rag_32B: 0.925
+    qlora_32B: 1.000
+    cpt_sft_1p5B: 1.000
+    verifier_rl_1p5B: 0.950
+    from_scratch_10M: 1.000
+  date: 2026-07-20
+  notes: "Unseen OPTION combinations (seen widths). All regimes stay high (0.925-1.00): option combos are far easier than unseen widths -- the width axis is where generalization breaks, not the option axis. Same fresh run as the refusal column."
+- id: OOD.test_illegal_refusal
+  value: "from_scratch 0.588; all four LLM regimes 1.00"
+  unit: refusal_accuracy         # = 1 - is_legal(pred) rate on illegal specs (eval-cap 80)
+  level: refusal
+  split: test_illegal
+  per_regime:                    # fresh run 2026-07-20
+    rag_32B: 1.000
+    qlora_32B: 1.000
+    cpt_sft_1p5B: 1.000
+    verifier_rl_1p5B: 1.000
+    from_scratch_10M: 0.588
+  date: 2026-07-20
+  notes: "HEADLINE OOD finding. refusal = fraction of 500 illegal specs where the model does NOT emit a spuriously-legal config (1 - is_legal(pred) rate; the eval already computes is_legal, so the metric was free). The four pretrained-LLM regimes refuse 1.00 -- they faithfully emit the illegal config, which the oracle then rejects. The cheap grammar-constrained from-scratch model refuses only 0.588: it 'legalizes' 41% of illegal specs, because it was trained only on the legal manifold and grammar-constrained decoding forces schema-valid output. This is an efficiency-vs-safety trade-off, and it INVERTS the mission's guess ('a 1.00 regime fails refusal'): instead the *cheapest, most efficient* model is the one that fails refusal, while every regime that reaches 1.00 in-distribution also refuses perfectly."
+- id: OOD.test_human
+  value: NOT_AVAILABLE
+  level: config_exact
+  split: test_human
+  date: 2026-07-19
+  notes: "FLAGGED. No real Workbench user prompts were collected (the UI shipped but has no logged lab/peer sessions). Per the mission, NOT fabricated. Paper keeps \\todo{} and the Threats section notes synthetic-NL only. Handoff: collect real prompts from lab/peers."

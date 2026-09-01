@@ -1,0 +1,16 @@
+id: A3
+name: LoRA/QLoRA SFT (big open coder)
+regime: LoRA-SFT
+representation: L_cfg
+track: A
+model: {dense: Qwen2.5-Coder-32B-Instruct, moe: Qwen3-Coder-30B-A3B-Instruct, bits: 4}
+command: >
+  ecc-sft --model <modelscope-snapshot> --lora --4bit --eval-cap 80
+  --splits val,test_id,test_ood_width
+splits: [val, test_id, test_ood_width]
+metrics: [config_exact, encoder_match, legal, j_design, j_correct]
+results: results/qlora_baseline/
+status: done
+notes: >
+  Dense 32B: config_exact 1.0 all splits, J/correct ~858 (test_id). MoE OOMs in TRAINING
+  (bnb won't 4-bit MoE experts); runs fine for inference. Baseline for the Pareto (F3).

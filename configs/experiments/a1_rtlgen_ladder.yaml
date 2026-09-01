@@ -1,0 +1,17 @@
+id: A1
+name: few-shot RTL generation across the representation ladder (the token wall)
+regime: few-shot
+representation: [L_raw, L_param, L_cfg]
+track: A
+model: {dense: Qwen2.5-Coder-32B-Instruct, moe: Qwen3-Coder-30B-A3B-Instruct, bits: 4, cap: 4096}
+command: >
+  ecc-rtl --model <snapshot> --4bit --levels L_raw,L_param,L_cfg
+  --widths 8,32,64,128,257,512 --per-width 2 --cap 4096 --out records.jsonl
+splits: [test_id]
+metrics: [verdict, truncated, L0, L1, L2, ref_tokens, gen_tokens, j_design]
+results: results/rtlgen/
+status: done
+notes: >
+  RQ5. TRUNCATED is a verdict distinct from incorrect. L_cfg 83% pass/0% trunc/~1kJ; L_raw & L_param
+  17% pass/50-83% TRUNCATED/~100kJ, correct only at bits=8. L_raw infeasible above bits=32 at a 4096
+  cap. Table T2, figure F6. docs/rtlgen_results.md.

@@ -1,0 +1,10 @@
+# The remaining Track-A regimes — RUN 2026-07-15 on Qwen2.5-Coder-1.5B (docs/track_a_full.md).
+- {id: A4, name: full-parameter SFT, regime: full-SFT, representation: L_cfg, track: A,
+   command: "ecc-sft --model <1.5B> --full --steps 400 --eval-cap 80",
+   result: "test_id config_exact 0.975 / OOD 1.000, J/design ~135 (bf16)", status: done}
+- {id: A5, name: continued pretraining -> SFT, regime: CPT-SFT, representation: L_cfg, track: A,
+   command: "ecc-cpt --model <1.5B> --4bit --cpt-steps 300 --sft-steps 400",
+   result: "config_exact 1.000 all splits, J/design ~290. CPT gives no accuracy edge (honest negative)", status: done}
+- {id: A6, name: verifier-guided RL (rejection-sampling FT), regime: verifier-RL, representation: L_cfg, track: A,
+   command: "ecc-rl --model <1.5B> --4bit --rounds 3 --k 6 --pool 128",
+   result: "solved 0.25->0.91->1.00 over 3 rounds; test_id 1.000 / OOD 0.975. The differentiator.", status: done}

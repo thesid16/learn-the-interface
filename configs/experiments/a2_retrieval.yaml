@@ -1,0 +1,17 @@
+id: A2
+name: retrieval rows — nn-copy (probe) + real RAG
+regime: nn-copy / RAG
+representation: L_cfg
+track: A
+model: {rag_base: Qwen2.5-Coder-32B-Instruct, k: 3, bits: 4}
+command: >
+  ecc-train nn-copy --train 5000 --cap 80 --splits val,test_id,test_ood_width ;
+  ecc-rag --model <snapshot> --k 3 --4bit --eval-cap 80 --splits val,test_id,test_ood_width
+splits: [val, test_id, test_ood_width]
+metrics: [config_exact, encoder_match, legal, j_design, j_correct]
+results: results/retrieval/
+status: done
+notes: >
+  nn-copy config_exact 0.00 everywhere (copying can't emit held-out); real RAG (same neighbours,
+  few-shot) config_exact 1.00 test_id -> RAG's value is the GENERATION step. RAG is priciest
+  (~1755 J/correct > QLoRA 858). docs/retrieval_rows.md.

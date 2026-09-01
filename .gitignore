@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+build/
+dist/
+
+# Local reference snapshots for `golden-diff` (regenerable from ecc-gen; not committed)
+golden/
+
+# Experiment + run outputs (energy.json lives beside these)
+results/
+
+# Generated corpus (data artifact; lives on the training GPU box, not in git).
+# configs/splits.lock IS committed.
+data/
+
+# From-scratch model weights — fetched via demo/models/download_weights.sh
+# (attached to the GitHub Release instead of committed; 19 MB-679 MB each).
+# Everything else in each model dir (tokenizer, meta, card) IS committed.
+demo/models/*/weights.pt
+
+# OS / env
+.DS_Store
+.env
